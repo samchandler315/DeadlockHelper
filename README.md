@@ -1,5 +1,7 @@
 # Deadlock Helper
 
+### [▶ Open the live site](https://samchandler315.github.io/DeadlockHelper/)
+
 A dark, Deadlock-styled map tool for macro. Pick your team (Hidden King / Archmother) and lane (York / Broadway / Greenwich), drag the game clock, and it draws the best farm route for that point in the match — crate runs, camps and Sinner's Sacrifice — with step-by-step instructions.
 
 - Picking Archmother rotates the map so **your base is always at the bottom**, like the in-game minimap. York is Hidden King's left lane and Archmother's right lane.
