@@ -8,6 +8,53 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   const filter = { text: "", dmg: "all" };
+
+  /* --------------------- Your hero + per-hero notes -------------------- */
+  const MY_KEY = "deadlockHelper.myHero";
+  const NOTES_KEY = "deadlockHelper.notes";
+  const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
+  let myHero = HEROES.find((h) => h.name === load(MY_KEY, "")) || null;
+  const notes = load(NOTES_KEY, {});
+
+  /* Counter items that work off your own damage type, and what to buy
+     instead when your hero deals the other kind. */
+  const NEEDS = {
+    "Toxic Bullets": { dmg: "weapon", swap: "Healbane" },
+    "Inhibitor": { dmg: "weapon", swap: "Decay" },
+    "Silencer": { dmg: "weapon", swap: "Cursed Relic" },
+    "Monster Rounds": { dmg: "weapon", swap: null },
+    "Healbane": { dmg: "spirit", swap: "Toxic Bullets" },
+  };
+  function buildNote(name) {
+    const n = NEEDS[name];
+    if (!myHero || !n || myHero.dmg === "hybrid" || myHero.dmg === n.dmg) return "";
+    const works = n.dmg === "weapon" ? "your bullets" : "your spirit damage";
+    return `<p class="item-swap">Works off ${works} — weaker on ${esc(myHero.name)}.` +
+      (n.swap ? ` Try <button class="item-link inline" data-item="${esc(n.swap)}">${esc(n.swap)}</button> instead.` : "") + `</p>`;
+  }
+
+  const FARM_TIP = {
+    spirit: "Clear camps with your area ability, then finish them with gun and melee. Keep your big cooldowns for fights when an objective is up.",
+    weapon: "Clear camps with your gun — headshots and light melee speed it up. Your weapon items scale your farm, so keep buying them.",
+    hybrid: "Open big packs with an ability and finish with your gun, so neither runs dry between camps.",
+  };
+  function renderMyHero() {
+    const sel = byId("myHero");
+    sel.value = myHero ? myHero.name : "";
+    const tip = byId("myHeroTip");
+    tip.classList.toggle("empty", !myHero);
+    if (!myHero) tip.innerHTML = `<p>Playing a hero? <button class="link-btn" id="pickMyHero">Pick them under Counters</button> for farming tips and builds that fit them.</p>`;
+    else {
+      tip.style.setProperty("--c", DAMAGE_TYPES[myHero.dmg].color);
+      tip.innerHTML = `${portrait(myHero.name)}<div><span class="label">Farming as ${esc(myHero.name)}</span><p>${esc(FARM_TIP[myHero.dmg])}</p></div>`;
+    }
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.id !== "pickMyHero") return;
+    setView("counters");
+    byId("myHero").focus();
+  });
   let openIndex = -1;
   let lastFocus = null;
 
@@ -35,13 +82,19 @@
   }
 
   /* ----------------------------- Views -------------------------------- */
+  const VIEWS = {
+    routes: ["mapArea", "routesPanel"],
+    counters: ["countersArea", "countersPanel"],
+    macro: ["macroArea", "macroPanel"],
+  };
   function setView(view) {
-    const counters = view === "counters";
-    byId("mapArea").hidden = counters;
-    byId("routesPanel").hidden = counters;
-    byId("countersArea").hidden = !counters;
-    byId("countersPanel").hidden = !counters;
-    document.body.classList.toggle("view-counters", counters);
+    if (!VIEWS[view]) view = "routes";
+    document.body.classList.remove("compact");
+    for (const [v, ids] of Object.entries(VIEWS)) {
+      ids.forEach((id) => (byId(id).hidden = v !== view));
+      document.body.classList.toggle(`view-${v}`, v === view);
+    }
+    if (view === "macro" && window.renderMacroNow) window.renderMacroNow();
     document.querySelectorAll("#viewTabs button").forEach((b) => {
       const on = b.dataset.view === view;
       b.classList.toggle("active", on);
@@ -67,10 +120,22 @@
       const name = Object.keys(ITEMS).find((n) => slug(n) === h.slice(5));
       if (name) { setView("counters"); openItem(name); return true; }
     }
-    if (h === "counters" || h === "routes") { setView(h); return true; }
+    if (VIEWS[h]) { setView(h); return true; }
+    if (h === "game") { setCompact(true); return true; }
     return false;
   }
   window.addEventListener("hashchange", fromHash);
+
+  /* Second-screen mode (#game): just the big clock, next spawn and route steps. */
+  function setCompact(on) {
+    setView("routes");
+    document.body.classList.toggle("compact", on);
+    setHash(on ? "game" : "routes");
+    window.scrollTo(0, 0);
+  }
+  window.setCompact = setCompact;
+  byId("compactBtn").onclick = () => setCompact(true);
+  byId("compactExit").onclick = () => setCompact(false);
 
   /* ----------------------------- Grid --------------------------------- */
   function matches(h) {
@@ -97,7 +162,8 @@
       b.innerHTML =
         portrait(h.name) +
         `<span class="hero-name">${esc(h.name)}</span>` +
-        `<span class="hero-role">${esc(h.role)}</span>`;
+        `<span class="hero-role">${esc(h.role)}</span>` +
+        (notes[h.name] ? `<span class="note-mark" title="You have notes on ${esc(h.name)}">✎</span>` : "");
       b.onclick = () => openHero(i);
       const picked = team.includes(h.name);
       const add = document.createElement("button");
@@ -244,6 +310,7 @@
           <div class="item-top"><button class="item-link" data-item="${esc(name)}" title="Which heroes does ${esc(name)} counter?">${esc(name)}</button><span class="item-cost">${it.cost.toLocaleString()}</span></div>
           <p class="item-why">${esc(why)}</p>
           <p class="item-effect">${esc(it.effect)}</p>
+          ${buildNote(name)}
         </div>
       </li>`;
   }
@@ -267,6 +334,8 @@
       <p class="modal-note">Mostly ${dt.label.toLowerCase()} damage — lean on ${resist}.</p>
       <h3 class="label">Playing against ${esc(h.name)}</h3>
       <ul class="tips">${h.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+      <h3 class="label"><label for="heroNotes">Your notes</label></h3>
+      <textarea id="heroNotes" class="notes" rows="3" placeholder="What worked against ${esc(h.name)}? Saved in this browser."></textarea>
       <nav class="modal-nav">
         <button class="btn ghost" data-step="-1">‹ ${esc(HEROES[(i + HEROES.length - 1) % HEROES.length].name)}</button>
         <button class="btn${team.includes(h.name) ? " picked" : ""}" id="modalPick"${!team.includes(h.name) && team.length >= TEAM_SIZE ? " disabled" : ""}>${team.includes(h.name) ? "✓ On enemy team" : "+ Enemy team"}</button>
@@ -275,6 +344,13 @@
     byId("modalBody").querySelectorAll("[data-step]").forEach((b) =>
       (b.onclick = () => openHero((openIndex + Number(b.dataset.step) + HEROES.length) % HEROES.length)));
     byId("modalPick").onclick = () => { togglePick(h.name); openHero(i); byId("modalPick").focus(); };
+    const ta = byId("heroNotes");
+    ta.value = notes[h.name] || "";
+    ta.oninput = () => {
+      if (ta.value.trim()) notes[h.name] = ta.value; else delete notes[h.name];
+      store(NOTES_KEY, notes);
+    };
+    ta.onchange = renderGrid; // show or hide the note marker on the card
     setHash(`hero-${slug(h.name)}`);
     const modal = byId("heroModal");
     if (modal.hidden) lastFocus = document.activeElement;
@@ -355,19 +431,29 @@
   document.addEventListener("keydown", (e) => {
     if (byId("heroModal").hidden) return;
     if (e.key === "Escape") closeHero();
+    if (e.target.closest("textarea, input")) return; // typing a note
     if (openIndex < 0) return; // item view: no hero to step through
     if (e.key === "ArrowRight") openHero((openIndex + 1) % HEROES.length);
     if (e.key === "ArrowLeft") openHero((openIndex - 1 + HEROES.length) % HEROES.length);
   });
 
   /* ----------------------------- Boot --------------------------------- */
+  byId("myHero").innerHTML = `<option value="">Not set</option>` +
+    HEROES.map((h) => `<option value="${esc(h.name)}">${esc(h.name)}</option>`).join("");
+  byId("myHero").onchange = (e) => {
+    myHero = HEROES.find((h) => h.name === e.target.value) || null;
+    store(MY_KEY, myHero ? myHero.name : "");
+    renderMyHero();
+    renderTeam();
+  };
+  renderMyHero();
   renderFilters();
   renderGrid();
   renderTeam();
   if (matchMedia("(max-width: 960px)").matches) byId("counterBasics").open = byId("itemLookup").open = false;
   if (!fromHash()) {
     let last = "routes";
-    try { last = localStorage.getItem(VIEW_KEY) === "counters" ? "counters" : "routes"; } catch { /* storage blocked */ }
+    try { last = localStorage.getItem(VIEW_KEY) || "routes"; } catch { /* storage blocked */ }
     setView(last);
   }
 })();

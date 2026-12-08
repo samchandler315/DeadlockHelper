@@ -3,9 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Deadlock Helper — Farm Routes</title>
+  <title>Deadlock Helper — Farm routes, counters & macro</title>
   <meta name="claude:search" content="A fan-made Deadlock macro helper. Pick your team and lane to see a farm route for crates, jungle camps and Sinner's Sacrifice on a dark game map, with timings for each phase and a live game clock that warns before spawns. A second tab lists every hero with the items that counter them, plus a planner for a whole enemy team.">
-  <meta name="description" content="Deadlock farm routes, map timers and hero counter items.">
+  <meta name="description" content="Deadlock farm routes with a live game clock, counter items for every hero, an enemy-team build planner and a macro guide.">
+  <meta name="theme-color" content="#c9a45c">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Deadlock Helper">
+  <meta property="og:title" content="Deadlock Helper — farm routes, counters & macro">
+  <meta property="og:description" content="Farm routes for every lane with a live game clock and spawn alerts, counter items for all 44 heroes, an enemy-team build planner and a macro guide. Fan-made.">
+  <meta property="og:url" content="https://samchandler315.github.io/DeadlockHelper/">
+  <meta property="og:image" content="https://samchandler315.github.io/DeadlockHelper/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Deadlock Helper title with a row of hero portraits">
+  <meta name="twitter:card" content="summary_large_image">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -89,6 +100,26 @@
       <p class="counters-empty" id="heroEmpty" hidden>No hero matches that search.</p>
     </main>
 
+    <!-- MACRO (shown instead of the map) -->
+    <main class="macro-area" id="macroArea" hidden>
+      <header class="counters-head">
+        <h2>Macro</h2>
+        <p>What matters at each point of the game. Objective facts are from deadlock.wiki; the priorities are general advice — adjust them to your games.</p>
+      </header>
+      <section class="macro-now" id="macroNow" aria-live="polite"></section>
+      <h3 class="macro-h" id="mPhases">Game phases</h3>
+      <div class="phase-cards" id="macroPhases"></div>
+      <h3 class="macro-h" id="mObjectives">Objectives</h3>
+      <div class="obj-grid" id="macroObjectives"></div>
+      <h3 class="macro-h" id="mFights">After a fight</h3>
+      <div class="fight-cols">
+        <article class="fight won"><h4>You won it</h4><ul class="tips" id="macroWon"></ul></article>
+        <article class="fight lost"><h4>You lost it</h4><ul class="tips" id="macroLost"></ul></article>
+      </div>
+      <h3 class="macro-h" id="mRules">Rules of thumb</h3>
+      <ul class="tips macro-rules" id="macroRules"></ul>
+    </main>
+
     <!-- SIDEBAR -->
     <aside class="sidebar">
       <header class="brand">
@@ -99,13 +130,23 @@
         </div>
       </header>
 
+      <div class="compact-bar">
+        <span class="label">Second screen</span>
+        <button class="btn ghost" id="compactExit">Exit · Esc</button>
+      </div>
       <nav class="view-tabs" id="viewTabs" aria-label="Sections">
         <button data-view="routes">Farm routes</button>
-        <button data-view="counters">Hero counters</button>
+        <button data-view="counters">Counters</button>
+        <button data-view="macro">Macro</button>
       </nav>
 
       <!-- Counters sidebar -->
       <div id="countersPanel" hidden>
+        <section class="block">
+          <h2 class="label"><label for="myHero">You're playing</label></h2>
+          <select id="myHero" class="search"></select>
+          <p class="small my-help">Counter items that don't fit your damage type get a swap suggestion.</p>
+        </section>
         <section class="block">
           <h2 class="label">Find a hero</h2>
           <input type="search" id="heroSearch" class="search" placeholder="Search heroes…" autocomplete="off">
@@ -133,6 +174,25 @@
         </details>
       </div>
 
+      <!-- Macro sidebar -->
+      <div id="macroPanel" hidden>
+        <section class="block panel">
+          <h2 class="label">Game time</h2>
+          <div class="clock" id="macroClock">0:00</div>
+          <p class="small">Follows the clock on Farm routes — start it there and this page keeps up.</p>
+        </section>
+        <section class="block">
+          <h2 class="label">Jump to</h2>
+          <nav class="jump-links">
+            <a href="#macro" data-jump="macroNow">Right now</a>
+            <a href="#macro" data-jump="mPhases">Game phases</a>
+            <a href="#macro" data-jump="mObjectives">Objectives</a>
+            <a href="#macro" data-jump="mFights">After a fight</a>
+            <a href="#macro" data-jump="mRules">Rules of thumb</a>
+          </nav>
+        </section>
+      </div>
+
       <!-- Farm routes sidebar -->
       <div id="routesPanel">
 
@@ -145,6 +205,8 @@
         <h2 class="label">Your lane</h2>
         <div class="lane-picker" id="lanePicker"></div>
       </section>
+
+      <div class="my-hero-tip block" id="myHeroTip"></div>
 
       <section class="block panel">
         <div class="clock-row">
@@ -163,6 +225,7 @@
           <button class="btn live-btn" id="liveBtn" aria-pressed="false"><span class="live-dot"></span><span id="liveLabel">Start game clock</span></button>
           <button class="btn ghost nudge" id="liveMinus" title="Clock is ahead of the game">−10s</button>
           <button class="btn ghost nudge" id="livePlus" title="Clock is behind the game">+10s</button>
+          <button class="btn ghost" id="compactBtn" title="Big clock and route steps only — for a second monitor or your phone">Second screen</button>
           <label class="switch" title="Pop-up and sound 15 seconds before each spawn"><input type="checkbox" id="alertToggle"><span></span> Alerts</label>
         </div>
         <p class="small live-help" id="liveHelp">Set the slider to the in-game time and press start: the clock runs on its own and warns you before each spawn.</p>
@@ -203,7 +266,7 @@
       </details>
       </div>
 
-      <p class="footnote">Marker positions and crate runs from the <a href="https://deadlocklabs.gg" target="_blank" rel="noopener">Deadlock Labs</a> interactive map. Timers and hero portraits from deadlock.wiki (Nov 2026 patch). Fan-made tool, not affiliated with Valve. <button class="link-btn" id="keysBtn">Keyboard shortcuts (?)</button></p>
+      <p class="footnote">Marker positions and crate runs from the <a href="https://deadlocklabs.gg" target="_blank" rel="noopener">Deadlock Labs</a> interactive map. Timers, objectives and hero portraits from deadlock.wiki. <b>Data last checked 8 Dec 2026</b> (Nov 2026 patch). Fan-made tool, not affiliated with Valve. <button class="link-btn" id="keysBtn">Keyboard shortcuts (?)</button></p>
     </aside>
   </div>
 
@@ -219,10 +282,12 @@
       <dl class="keys">
         <dt><kbd>R</kbd></dt><dd>Farm routes</dd>
         <dt><kbd>C</kbd></dt><dd>Hero counters</dd>
+        <dt><kbd>M</kbd></dt><dd>Macro</dd>
         <dt><kbd>/</kbd></dt><dd>Search heroes</dd>
         <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>York, Broadway, Greenwich</dd>
         <dt><kbd>T</kbd></dt><dd>Swap team (Hidden King / Archmother)</dd>
         <dt><kbd>S</kbd></dt><dd>Start or pause the game clock</dd>
+        <dt><kbd>F</kbd></dt><dd>Second-screen mode on / off</dd>
         <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Game clock −10s / +10s</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next hero in a pop-up</dd>
         <dt><kbd>Esc</kbd></dt><dd>Close a pop-up</dd>
@@ -243,6 +308,7 @@
   <script src="js/counters.js"></script>
   <script src="js/app.js"></script>
   <script src="js/live.js"></script>
+  <script src="js/macro.js"></script>
   <script src="js/counters-ui.js"></script>
   <script src="js/keys.js"></script>
 </body>

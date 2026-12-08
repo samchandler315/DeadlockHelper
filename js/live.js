@@ -7,6 +7,7 @@
 (() => {
   const ALERT_KEY = "deadlockHelper.alerts";
   const WARN_SECONDS = 15;
+  const BASE_TITLE = document.title;
   const live = { running: false, startReal: 0, startGame: 0, lastStep: -1 };
   const fired = new Set();
   let timer = null;
@@ -120,7 +121,7 @@
     live.running = false;
     clearInterval(timer);
     state.time = Math.round(state.time * 60) / 60; // keep whole seconds
-    document.title = "Deadlock Helper — Farm Routes";
+    document.title = BASE_TITLE;
     refresh();
     render();
   }

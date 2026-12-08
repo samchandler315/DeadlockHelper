@@ -31,9 +31,13 @@
     if (e.target.closest("input, textarea, select") || !$("heroModal").hidden) return;
 
     const k = e.key.toLowerCase();
+    const compact = document.body.classList.contains("compact");
+    if (compact && e.key === "Escape") return window.setCompact(false);
+    if (k === "f") return window.setCompact(!compact);
     if (e.key === "?") openKeys();
     else if (k === "r") view("routes");
     else if (k === "c") view("counters");
+    else if (k === "m") view("macro");
     else if (e.key === "/") { e.preventDefault(); view("counters"); $("heroSearch").focus(); }
     else if (onRoutes() && /^[123]$/.test(e.key)) { state.lane = lanes[Number(e.key) - 1]; refresh(); }
     else if (onRoutes() && k === "t") { state.team = enemyOf(state.team); refresh(); }
