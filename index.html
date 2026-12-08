@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deadlock Helper — Farm Routes</title>
+  <meta name="claude:search" content="A fan-made Deadlock macro helper. Pick your team and lane to see a farm route for crates, jungle camps and Sinner's Sacrifice on a dark game map, with timings for each phase and a live game clock that warns before spawns. A second tab lists every hero with the items that counter them, plus a planner for a whole enemy team.">
+  <meta name="description" content="Deadlock farm routes, map timers and hero counter items.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- MAP -->
+    <main class="map-area" id="mapArea">
+      <div class="map-frame" id="mapFrame">
+        <svg id="map" viewBox="0 0 1024 1024" aria-label="Deadlock map">
+          <defs>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="4" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <!-- Turns the white background of the base map transparent and
+                 recolours it to warm Deadlock tones. -->
+            <filter id="mapTone" color-interpolation-filters="sRGB">
+              <feColorMatrix type="matrix" values="
+                0 1 0 0 0
+                0 1 0 0 0
+                0 1 0 0 0
+                0 -1.4 0 1.4 0"/>
+              <feComponentTransfer>
+                <feFuncR type="table" tableValues="0.07 0.098 0.19 0.2 0.2 0.2 0.2 0.2 0.2"/>
+                <feFuncG type="table" tableValues="0.065 0.088 0.17 0.18 0.18 0.18 0.18 0.18 0.18"/>
+                <feFuncB type="table" tableValues="0.06 0.075 0.145 0.155 0.155 0.155 0.155 0.155 0.155"/>
+              </feComponentTransfer>
+            </filter>
+          </defs>
+          <g id="scene">
+            <circle cx="512" cy="512" r="506" class="map-ring"/>
+            <image id="baseMap" href="assets/map-empty.webp" width="1024" height="1024" filter="url(#mapTone)"/>
+            <g id="lanesLayer"></g>
+            <g id="routeLayer"></g>
+            <g id="markerLayer"></g>
+            <g id="stopLayer"></g>
+          </g>
+        </svg>
+        <div class="tooltip" id="tooltip" hidden></div>
+        <div class="map-badge top" id="enemyBadge"></div>
+        <div class="map-badge bottom" id="allyBadge"></div>
+        <div class="map-hint">Scroll to zoom · drag to pan · double-click to reset</div>
+      </div>
+    </main>
+
+    <!-- HERO COUNTERS (shown instead of the map) -->
+    <main class="counters-area" id="countersArea" hidden>
+      <header class="counters-head">
+        <h2>Hero counters</h2>
+        <p>Click a hero to see the items that shut them down. Press <b>+</b> on a card to add them to the enemy team.</p>
+      </header>
+      <section class="team-plan" id="teamPlan" aria-label="Enemy team planner">
+        <div class="team-plan-head">
+          <div>
+            <h3>Enemy team</h3>
+            <p id="teamHint">Add up to 6 heroes to get one build that answers their whole team.</p>
+          </div>
+          <button class="btn ghost" id="teamClear" hidden>Clear</button>
+        </div>
+        <div class="team-slots" id="teamSlots"></div>
+        <div class="team-build" id="teamBuild" hidden>
+          <div>
+            <h4 class="label">Their damage</h4>
+            <div class="dmg-mix" id="dmgMix"></div>
+            <p class="dmg-advice" id="dmgAdvice"></p>
+          </div>
+          <div>
+            <h4 class="label">Best buys against this team</h4>
+            <ol class="items team-items" id="teamItems"></ol>
+          </div>
+          <div class="team-threats-wrap">
+            <h4 class="label">Watch out for</h4>
+            <ul class="team-threats" id="teamThreats"></ul>
+          </div>
+        </div>
+      </section>
+      <div class="hero-grid" id="heroGrid"></div>
+      <p class="counters-empty" id="heroEmpty" hidden>No hero matches that search.</p>
+    </main>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <header class="brand">
+        <div class="brand-gem"></div>
+        <div>
+          <h1>Deadlock Helper</h1>
+          <p>Farm routes &amp; macro</p>
+        </div>
+      </header>
+
+      <nav class="view-tabs" id="viewTabs" aria-label="Sections">
+        <button data-view="routes">Farm routes</button>
+        <button data-view="counters">Hero counters</button>
+      </nav>
+
+      <!-- Counters sidebar -->
+      <div id="countersPanel" hidden>
+        <section class="block">
+          <h2 class="label">Find a hero</h2>
+          <input type="search" id="heroSearch" class="search" placeholder="Search heroes…" autocomplete="off">
+        </section>
+        <section class="block">
+          <h2 class="label">Their damage</h2>
+          <div class="dmg-filter" id="dmgFilter"></div>
+        </section>
+        <section class="block">
+          <h2 class="label">Item colours</h2>
+          <div class="cat-legend">
+            <span class="cat cat-weapon">Weapon</span>
+            <span class="cat cat-vitality">Vitality</span>
+            <span class="cat cat-spirit">Spirit</span>
+          </div>
+        </section>
+        <details class="block fold" id="itemLookup" open>
+          <summary><span class="label">Look up an item</span></summary>
+          <p class="small">Click an item to see every hero it counters.</p>
+          <div class="item-chips" id="itemChips"></div>
+        </details>
+        <details class="block fold" id="counterBasics" open>
+          <summary><span class="label">Counter-building basics</span></summary>
+          <ul class="tips" id="counterTips"></ul>
+        </details>
+      </div>
+
+      <!-- Farm routes sidebar -->
+      <div id="routesPanel">
+
+      <section class="block">
+        <h2 class="label">Your team</h2>
+        <div class="team-picker" id="teamPicker"></div>
+      </section>
+
+      <section class="block">
+        <h2 class="label">Your lane</h2>
+        <div class="lane-picker" id="lanePicker"></div>
+      </section>
+
+      <section class="block panel">
+        <div class="clock-row">
+          <div>
+            <h2 class="label">Game time</h2>
+            <div class="clock" id="clock">0:00</div>
+          </div>
+          <div class="next-event" id="nextEvent"></div>
+        </div>
+        <div class="timeline">
+          <div class="timeline-track" id="timelineTrack"></div>
+          <input type="range" id="timeSlider" min="0" max="30" step="0.5" aria-label="Game time">
+          <div class="timeline-scale"><span>0:00</span><span>10:00</span><span>20:00</span><span>30:00</span></div>
+        </div>
+        <div class="live-row">
+          <button class="btn live-btn" id="liveBtn" aria-pressed="false"><span class="live-dot"></span><span id="liveLabel">Start game clock</span></button>
+          <button class="btn ghost nudge" id="liveMinus" title="Clock is ahead of the game">−10s</button>
+          <button class="btn ghost nudge" id="livePlus" title="Clock is behind the game">+10s</button>
+          <label class="switch" title="Pop-up and sound 15 seconds before each spawn"><input type="checkbox" id="alertToggle"><span></span> Alerts</label>
+        </div>
+        <p class="small live-help" id="liveHelp">Set the slider to the in-game time and press start: the clock runs on its own and warns you before each spawn.</p>
+      </section>
+
+      <section class="block">
+        <h3 class="lane-title" id="laneTitle"></h3>
+        <div class="tabs" id="phaseTabs"></div>
+        <p class="phase-goal" id="phaseGoal"></p>
+        <ol class="steps" id="steps"></ol>
+        <div class="step-progress" id="stepProgress" hidden></div>
+      </section>
+
+      <section class="block">
+        <p class="lane-summary" id="laneSummary"></p>
+      </section>
+
+      <details class="block fold" open>
+        <summary><span class="label">Show on map</span></summary>
+        <div class="toggles" id="layerToggles"></div>
+      </details>
+
+      <details class="block fold">
+        <summary><span class="label">Macro tips</span></summary>
+        <ul class="tips" id="tips"></ul>
+      </details>
+
+      <details class="block fold">
+        <summary><span class="label">Adjust markers</span></summary>
+        <p class="small">If an icon isn't where it is in game, turn on edit mode and drag it. Saved in this browser — use "Copy positions" to make it permanent in <code>js/data.js</code>.</p>
+        <div class="edit-row">
+          <label class="switch"><input type="checkbox" id="editToggle"><span></span> Edit mode</label>
+        </div>
+        <div class="edit-row">
+          <button class="btn" id="copyPositions">Copy positions</button>
+          <button class="btn ghost" id="resetPositions">Reset</button>
+        </div>
+      </details>
+      </div>
+
+      <p class="footnote">Marker positions and crate runs from the <a href="https://deadlocklabs.gg" target="_blank" rel="noopener">Deadlock Labs</a> interactive map. Timers and hero portraits from deadlock.wiki (Nov 2026 patch). Fan-made tool, not affiliated with Valve. <button class="link-btn" id="keysBtn">Keyboard shortcuts (?)</button></p>
+    </aside>
+  </div>
+
+  <!-- Spawn alerts from the live game clock -->
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+
+  <!-- Keyboard shortcuts -->
+  <div class="modal" id="keysModal" hidden>
+    <div class="modal-card keys-card" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
+      <button class="modal-close" id="keysClose" aria-label="Close">&times;</button>
+      <h2 id="keysTitle">Keyboard shortcuts</h2>
+      <dl class="keys">
+        <dt><kbd>R</kbd></dt><dd>Farm routes</dd>
+        <dt><kbd>C</kbd></dt><dd>Hero counters</dd>
+        <dt><kbd>/</kbd></dt><dd>Search heroes</dd>
+        <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>York, Broadway, Greenwich</dd>
+        <dt><kbd>T</kbd></dt><dd>Swap team (Hidden King / Archmother)</dd>
+        <dt><kbd>S</kbd></dt><dd>Start or pause the game clock</dd>
+        <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Game clock −10s / +10s</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next hero in a pop-up</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close a pop-up</dd>
+        <dt><kbd>?</kbd></dt><dd>This list</dd>
+      </dl>
+    </div>
+  </div>
+  <!-- Hero counter pop-up -->
+  <div class="modal" id="heroModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalName">
+      <button class="modal-close" id="modalClose" aria-label="Close">&times;</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/counters.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/live.js"></script>
+  <script src="js/counters-ui.js"></script>
+  <script src="js/keys.js"></script>
+</body>
+</html>
